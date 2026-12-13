@@ -757,6 +757,14 @@ function mp4File(V,A){
  const parts=[ftyp,moov,u32(n+8),str('mdat')];for(const c of order)for(let i=c.a;i<c.b;i++)parts.push(c.tr.samples[i]);
  return new Blob(parts,{type:QT?'video/quicktime':'video/mp4'});
 }
+// Browsers describe their AAC stream in two ways: Chrome gives the short codec settings on their own, Safari (and so every iPhone browser)
+// gives them wrapped inside a longer descriptor. The file needs the short settings, so unwrap them when they come wrapped.
+function aacConfig(d){
+ if(!d||d.length<5||d[0]!==0x03)return d;
+ const rd=p=>{let n=0,i=p+1;for(let k=0;k<4&&i<d.length;k++){const b=d[i++];n=(n<<7)|(b&0x7f);if(!(b&0x80))break;}return {len:n,at:i};};
+ try{const es=rd(0);let p=es.at+2;const fl=d[p++];if(fl&0x80)p+=2;if(fl&0x40)p+=1+d[p];if(fl&0x20)p+=2;
+  if(d[p]!==0x04)return d;const dc=rd(p);p=dc.at+13;if(d[p]!==0x05)return d;const si=rd(p);if(si.len<2||si.at+si.len>d.length)return d;return d.slice(si.at,si.at+si.len);}catch(e){return d;}
+}
 async function exportInBrowser(save){
  const cant='This browser cannot make the video file. Update it, or open the page in Chrome or Edge on a computer.';
  if(typeof VideoEncoder==='undefined'){say(cant);ovSet('msg',cant);return;}
@@ -805,6 +813,7 @@ async function exportInBrowser(save){
    const BL=1024*32;for(let o=PRIME;o<ab.length;o+=BL){if(afail)throw afail;const n=Math.min(BL,ab.length-o),data=new Float32Array(n*nch);for(let c=0;c<nch;c++)data.set(ab.getChannelData(c).subarray(o,o+n),c*n);
     const ad=new AudioData({format:'f32-planar',sampleRate:sr,numberOfFrames:n,numberOfChannels:nch,timestamp:Math.round((o-PRIME)/sr*1e6),data});aenc.encode(ad);ad.close();if(aenc.encodeQueueSize>8)await yld();}
    await aenc.flush();aenc.close();aenc=null;if(afail)throw afail;if(!T.samples.length)throw new Error('no sound was encoded');
+   if(T.desc)T.desc=aacConfig(T.desc);
    if(!T.desc){const fi=[96000,88200,64000,48000,44100,32000,24000,22050,16000,12000,11025,8000].indexOf(sr);T.desc=new Uint8Array([(2<<3)|(fi>>1),((fi&1)<<7)|(nch<<3)]);}
    A=T;
   }catch(e){try{if(aenc)aenc.close();}catch(x){}aenc=null;A=null;}
