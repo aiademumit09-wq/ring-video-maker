@@ -67,7 +67,7 @@ body.phone.ui #menu{display:none}
   <div id="grid"></div>
 </div>
 <div id="label"></div>
-<div id="tl"><canvas id="tlc" width="1200" height="96"></canvas><canvas id="stc" width="1200" height="120" title="Drag across a muted part to give it sound. Drag across a sound part to mute it. Click to jump there."></canvas></div>
+<div id="tl"><canvas id="tlc" width="1200" height="96"></canvas><canvas id="stc" width="1200" height="120" title="Click a red sound part to delete it. Drag across a muted part to give it sound. Click a muted part to jump there."></canvas></div>
 <input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden>
 <button id="menu" type="button">Controls</button>
 <div id="tap"><button type="button">Tap to play</button></div>
@@ -635,8 +635,12 @@ const flLab=document.createElement('label'),flRange=document.createElement('inpu
 flRange.addEventListener('change',()=>{flRange.blur();if(song){song.rate=+flRange.value;replan(clipT()-1);}});flLab.textContent='Fall speed';flLab.appendChild(flRange);bar.appendChild(flLab);songOnly.push(flLab);
 const grLab=document.createElement('label'),grRange=document.createElement('input');grRange.type='range';grRange.min='0';grRange.max='100';grRange.value='60';grRange.setAttribute('aria-label','Gravity');
 grRange.addEventListener('change',()=>{grRange.blur();if(song){song.grav=grRange.value*10;replan(clipT()-1);}});grLab.textContent='Gravity';grLab.appendChild(grRange);bar.appendChild(grLab);songOnly.push(grLab);
-songOnly.push(mkBtn('Auto sections',()=>{autoSecs();replan(0);},'Key A: a fresh random set of sound and muted parts'));
-songOnly.push(mkBtn('Mute all',()=>{song.secs=[];song.secsUser=true;replan(0);},'Remove every sound part, then drag on the strip to add your own'));
+// Undo for the sound parts: every change remembers what was there before.
+const secHist=[];function secSave(){secHist.push([song.secs.map(q=>[q[0],q[1]]),song.secsUser]);if(secHist.length>40)secHist.shift();undoBtn.disabled=false;}
+function secUndo(){if(!song||!secHist.length)return;const u=secHist.pop();song.secs=u[0];song.secsUser=u[1];undoBtn.disabled=!secHist.length;replan(Math.max(0,clipT()-1.5));say('Sound parts put back.');}
+songOnly.push(mkBtn('Auto sections',()=>{secSave();autoSecs();replan(0);},'Key A: a fresh random set of sound and muted parts'));
+songOnly.push(mkBtn('Mute all',()=>{secSave();song.secs=[];song.secsUser=true;replan(0);},'Remove every sound part, then drag on the strip to add your own'));
+const undoBtn=mkBtn('Undo',secUndo,'Key Z: put the sound parts back as they were before your last change');undoBtn.disabled=true;songOnly.push(undoBtn);
 songOnly.push(mkBtn('Next drop',nextDrop,'Key X: jump the drop marker to the next place the bass comes in'));
 songOnly.push(mkBtn('Remove song',removeSong));
 sep();
@@ -664,7 +668,7 @@ document.getElementById('menu').addEventListener('click',e=>{e.stopPropagation()
 document.getElementById('stage').addEventListener('click',()=>{if(PHONE&&!compare&&!exporting)setUi(!uiOpen);});
 // On a phone the sheet is re-ordered so the things used most are at the top, one group per row.
 if(PHONE){const all=[...bar.children],t=x=>all.find(b=>b.tagName==='BUTTON'&&b.textContent===x),brk=()=>{const q=document.createElement('span');q.className='sep';return q;};
- const rows=[[t('Hide controls \u25BE')],[t('Load song'),pauseBtn,t('Restart'),t('Export video'),saveBtn],dbtn,[artIn,ttlIn],[t('Set drop here'),t('\u2039 Drop'),t('Drop \u203A'),t('Next drop')],[t('Auto sections'),t('Mute all'),t('New random layout')],[t('Skip to the end'),endBtn,t('Jump to big opening')],[mufBtn,mufLab,spLab,flLab,grLab],[t('Demo beat'),t('Remove song'),cmpBtn,fsBtn]];
+ const rows=[[t('Hide controls \u25BE')],[t('Load song'),pauseBtn,t('Restart'),t('Export video'),saveBtn],dbtn,[artIn,ttlIn],[t('Set drop here'),t('\u2039 Drop'),t('Drop \u203A'),t('Next drop')],[t('Auto sections'),t('Mute all'),undoBtn,t('New random layout')],[t('Skip to the end'),endBtn,t('Jump to big opening')],[mufBtn,mufLab,spLab,flLab,grLab],[t('Demo beat'),t('Remove song'),cmpBtn,fsBtn]];
  for(const x of all)if(x.className==='sep')x.remove();
  rows.forEach((r,i)=>{if(i)bar.appendChild(brk());for(const x of r)if(x)bar.appendChild(x);});
  t('Export video').classList.add('on');}
@@ -686,6 +690,7 @@ function parseName(n){const m=n.match(/^(.+?)\s+[-\u2013\u2014]\s+(.+)$/);if(m)r
 function loadBuf(buf,name,names){
  if(buf.duration<10){say('That audio is under 10 seconds. Load a longer clip.');return;}
  stopSrc();const a=analyse(buf);
+ secHist.length=0;undoBtn.disabled=true;
  song={buf,name,dur:buf.duration,ons:a.ons,wave:a.wave,pk:a.pk,secs:[],secsUser:false,drops:a.drops,drop:Math.max(6,a.drop),start:0,D:2.4,grav:600,speed:460,rate:8,src:null,playing:false,off:0,ctx0:0};
  song.grav=grRange.value*10;song.speed=+spRange.value;song.rate=+flRange.value;const nm=names||parseName(name);song.artist=nm[0];song.title=nm[1];artIn.value=nm[0];ttlIn.value=nm[1];
  song.start=Math.max(0,song.drop-28);autoSecs();paused=false;pauseBtn.textContent='Pause';
@@ -850,23 +855,29 @@ async function exportVideo(){
 
 // Sections strip: the part of the song used for the video, zoomed in. Red blocks have sound (the ball breaks through); the rest is muted (the ball is stuck).
 const stA=()=>song.start,stB=()=>song.drop+8.5;
-let sdrag=null;
+let sdrag=null,shov=null;
 function drawSt(){const w=stc.width,h=stc.height,c=sctx,A=stA(),B=stB(),X=t=>(t-A)/(B-A)*w,ts=song.start+cho.TS;
  c.clearRect(0,0,w,h);c.fillStyle='rgba(14,14,14,.92)';c.fillRect(0,0,w,h);
  c.font='bold 17px system-ui,sans-serif';c.textBaseline='top';
  let secs=song.secs;if(sdrag&&Math.abs(sdrag.b-sdrag.a)>0.2){const keep=song.secs,ku=song.secsUser;paint(Math.min(sdrag.a,sdrag.b),Math.max(sdrag.a,sdrag.b),sdrag.on);secs=song.secs;song.secs=keep;song.secsUser=ku;}
- for(const q of secs){const x0=X(q[0]),x1=X(Math.min(q[1],ts-0.5));if(x1<=x0)continue;c.fillStyle='rgba(228,30,32,.6)';c.fillRect(x0,0,x1-x0,h);if(x1-x0>64){c.fillStyle='rgba(255,255,255,.9)';c.fillText('SOUND',x0+6,5);}}
+ for(const q of secs){const x0=X(q[0]),x1=X(Math.min(q[1],ts-0.5));if(x1<=x0)continue;const hot=!sdrag&&shov!==null&&shov>=q[0]&&shov<Math.min(q[1],ts-0.5);c.fillStyle=hot?'rgba(255,58,66,.85)':'rgba(228,30,32,.6)';c.fillRect(x0,0,x1-x0,h);if(x1-x0>96){c.fillStyle='rgba(255,255,255,.9)';c.fillText(hot?'DELETE':'SOUND',x0+6,5);}
+  // A small cross in the corner shows the part can be deleted with one click.
+  if(x1-x0>22&&!sdrag){const cx=x1-13,cy=14,r=5;c.strokeStyle='rgba(255,255,255,'+(hot?1:0.8)+')';c.lineWidth=hot?3:2.2;c.lineCap='round';c.beginPath();c.moveTo(cx-r,cy-r);c.lineTo(cx+r,cy+r);c.moveTo(cx+r,cy-r);c.lineTo(cx-r,cy+r);c.stroke();}}
  const xs=X(ts),xd=X(song.drop),gr=c.createLinearGradient(xs,0,xd,0);gr.addColorStop(0,'rgba(228,30,32,.25)');gr.addColorStop(1,'rgba(255,255,255,.75)');c.fillStyle=gr;c.fillRect(xs,0,xd-xs,h);
  c.fillStyle='rgba(255,255,255,.22)';c.fillRect(xd,0,w-xd,h);c.fillStyle='rgba(255,255,255,.9)';if(xd-xs>150)c.fillText('FINAL STREAK',xs+6,5);else if(xd-xs>84)c.fillText('STREAK',xs+6,5);c.fillText('DROP',xd+8,5);
  const f0=Math.floor(A*100),f1=Math.min(song.pk.length,Math.ceil(B*100));c.fillStyle='rgba(235,228,228,.85)';
  for(let x=0;x<w;x+=2){const a=f0+Math.floor(x/w*(f1-f0)),b=Math.max(a+1,f0+Math.floor((x+2)/w*(f1-f0)));let v=0;for(let f=a;f<b&&f<f1;f++)if(song.pk[f]>v)v=song.pk[f];const hh=Math.max(1,v*h*0.34);c.fillRect(x,h*0.58-hh,1.5,hh*2);}
  c.fillStyle='#ff2a48';c.fillRect(xd-2,0,4,h);c.fillStyle='#fff';c.fillRect(X(Math.max(A,songT())),0,2,h);}
 const stTime=e=>{const r=stc.getBoundingClientRect();return stA()+Math.max(0,Math.min(1,(e.clientX-r.left)/r.width))*(stB()-stA());};
-stc.addEventListener('pointerdown',e=>{if(!song)return;const t=stTime(e);sdrag={a:t,b:t,on:!song.secs.some(q=>t>=q[0]&&t<q[1]),ok:t<song.start+cho.TS-0.5};try{stc.setPointerCapture(e.pointerId);}catch(err){}});
-stc.addEventListener('pointermove',e=>{if(!sdrag)return;sdrag.b=stTime(e);wake();});
+const secAt=t=>song.secs.find(q=>t>=q[0]&&t<Math.min(q[1],song.start+cho.TS-0.5))||null;
+stc.addEventListener('pointerdown',e=>{if(!song)return;const t=stTime(e);sdrag={a:t,b:t,x:e.clientX,mv:0,on:!song.secs.some(q=>t>=q[0]&&t<q[1]),ok:t<song.start+cho.TS-0.5};try{stc.setPointerCapture(e.pointerId);}catch(err){}});
+stc.addEventListener('pointermove',e=>{if(!song)return;if(!sdrag){if(e.pointerType==='mouse'){shov=stTime(e);stc.style.cursor=secAt(shov)?'pointer':'crosshair';wake();}return;}sdrag.mv=Math.max(sdrag.mv,Math.abs(e.clientX-sdrag.x));if(sdrag.mv>=7)sdrag.b=stTime(e);wake();});
+stc.addEventListener('pointerleave',()=>{shov=null;stc.style.cursor='crosshair';});
 const sdragEnd=()=>{if(!sdrag)return;const d=sdrag;sdrag=null;const a=Math.min(d.a,d.b),b=Math.max(d.a,d.b);
- if(b-a<0.2||!d.ok){seekClip(d.a-song.start);return;}
- paint(Math.max(song.start+0.6,snapOn(a,0.12)),Math.min(song.start+cho.TS-0.5,snapOn(b,0.12)),d.on);replan(a-song.start-1.5);};
+ if(d.mv<7||b-a<0.2||!d.ok){const q=d.ok?secAt(d.a):null;
+  // A click on a red sound part deletes the whole part; a click anywhere else jumps there.
+  if(q){secSave();song.secs=song.secs.filter(z=>z!==q);song.secsUser=true;shov=null;replan(q[0]-song.start-1.5);say('Sound part deleted. Press Undo to put it back.');}else seekClip(d.a-song.start);return;}
+ secSave();paint(Math.max(song.start+0.6,snapOn(a,0.12)),Math.min(song.start+cho.TS-0.5,snapOn(b,0.12)),d.on);replan(a-song.start-1.5);};
 stc.addEventListener('pointerup',sdragEnd);stc.addEventListener('pointercancel',sdragEnd);
 
 // Timeline: the whole song, the part used for the video, the drop marker (red) and the start marker (white). Drag the markers; click to jump.
@@ -898,6 +909,7 @@ document.addEventListener('keydown',e=>{
  else if(k==='c'){compare=!compare;sync();}
  else if(k==='r'){restart();}
  else if(k==='n'){newLayout();}
+ else if(k==='z'){secUndo();}
  else if(k==='t'){endBtn.click();}
  else if(k==='e'){skip();}
  else if(k==='b'){bigOpen();}
