@@ -56,6 +56,9 @@ body.phone.ui #menu{display:none}
 #ovb i{display:block;height:100%;width:0;background:#b0122a}
 #ov button{display:block;width:100%;margin-top:10px;font-size:16px;padding:13px}
 #ov button.pri{background:#8a0e21;border-color:#c8152f}
+#tap{display:none;position:fixed;inset:0;z-index:15;align-items:center;justify-content:center;background:rgba(0,0,0,.5)}
+#tap.show{display:flex}
+#tap button{font-size:18px;padding:16px 28px;border-radius:999px;background:#8a0e21;border-color:#c8152f}
 </style>
 </head>
 <body>
@@ -67,6 +70,7 @@ body.phone.ui #menu{display:none}
 <div id="tl"><canvas id="tlc" width="1200" height="96"></canvas><canvas id="stc" width="1200" height="120" title="Drag across a muted part to give it sound. Drag across a sound part to mute it. Click to jump there."></canvas></div>
 <input id="file" type="file" accept="audio/*,.mp3,.m4a,.wav,.aac" hidden>
 <button id="menu" type="button">Controls</button>
+<div id="tap"><button type="button">Tap to play</button></div>
 <div id="ov"><div class="card"><p id="ovt"></p><div id="ovb"><i></i></div><button id="ovs" class="pri" type="button">Save or share video</button><button id="ovc" type="button">Cancel</button></div></div>
 <div id="bar"></div>
 <script>
@@ -876,7 +880,15 @@ function wake(){
  if(PHONE){label.classList.remove('hide');bar.classList.toggle('hide',!uiOpen);tl.classList.toggle('hide',!uiOpen);document.body.classList.toggle('ui',uiOpen);clearTimeout(idle);idle=setTimeout(()=>{if(!exporting&&!uiOpen)label.classList.add('hide');},3500);return;}
  bar.classList.remove('hide');label.classList.remove('hide');tl.classList.remove('hide');clearTimeout(idle);idle=setTimeout(()=>{if(drag||sdrag||exporting||(document.activeElement&&document.activeElement.tagName==='INPUT'))return;bar.classList.add('hide');label.classList.add('hide');tl.classList.add('hide');},3000);}
 ['mousemove','mousedown','touchstart'].forEach(ev=>document.addEventListener(ev,wake,{passive:true}));
-document.addEventListener('pointerdown',()=>{if(actx&&actx.state!=='running'&&actx.state!=='closed')actx.resume();});
+// The picture follows the sound's clock, so if the browser is holding the sound back, nothing moves either.
+// Phones do that after the file picker closes, and only let the sound start from a tap. So: try on every tap or key, and if the sound is still held back, show a Tap to play button.
+function soundKick(){if(actx&&actx.state!=='running'&&actx.state!=='closed'){try{const p=actx.resume();if(p&&p.catch)p.catch(()=>{});}catch(e){}}}
+['pointerdown','pointerup','touchend','click','keydown'].forEach(ev=>document.addEventListener(ev,soundKick,true));
+const tapEl=document.getElementById('tap');let heldN=0;
+setInterval(()=>{const held=!!(song&&!paused&&!exporting&&actx&&actx.state!=='running');heldN=held?heldN+1:0;tapEl.classList.toggle('show',heldN>=2);},250);
+// Problems are shown on screen, because on a phone there is nowhere else to see them.
+window.addEventListener('error',e=>{if(e&&e.message)say('Problem: '+e.message);});
+window.ringAudio=x=>{if(!actx)return null;if(x==='hold')actx.suspend();return actx.state;};
 // Sampled ball path for checking (positions relative to the centre, bounce points, wall radius).
 window.ringPath=(t0,t1)=>{if(!song||!cho)return null;const pts=[],hits=[];for(const q of cho.segs){if(q.t1<t0||q.t0>t1)continue;hits.push([q.x0-CX,q.y0-CY]);for(let u=0;u<q.t1-q.t0;u+=0.008)pts.push([q.x0+q.vx*u-CX,q.y0+q.vy*u+0.5*q.g*u*u-CY]);}return {pts,hits,lim:R-BR-1,segs:cho.segs.map(q=>[q.t0,q.t1,q.x0-CX,q.y0-CY,q.vx,q.vy,q.g])};};
 window.ringDebug=()=>song?{drop:song.drop,start:song.start,hitsFound:song.ons.length,hitsUsed:cho.hits,breaks:cho.breaks,levels:N,finalStreak:cho.mega,streakStarts:cho.TS,check:verifyPlan(),path:cho.path,adjusted:cho.fallbacks,unsolved:cho.fail,nudge:+cho.nudge.toFixed(2),clip:clipT(),open:+openV.toFixed(2),cut:Math.round(lp.frequency.value),vol:+duck.gain.value.toFixed(2),secs:song.secs.map(q=>[+(q[0]-song.start).toFixed(2),+(q[1]-song.start).toFixed(2)]),left:N-popped,streak:streak,audio:actx.state}:null;
