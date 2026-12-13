@@ -533,12 +533,12 @@ function flag(c,d,s,am){const SW=3,w=SW*s*0.97;let dx=CX-FW*s*0.97/2;
 function beatPulse(){if(!song||!song.ons)return 0;if(!song.sMax){let m=0;for(const o of song.ons)m=Math.max(m,o.s);song.sMax=m||1;}
  const now=song.start+simT;let p=0;for(const o of song.ons){if(o.t>now)break;if(o.t>now-0.5&&o.s>0.45*song.sMax)p=Math.max(p,Math.exp(-(now-o.t)*8));}return p;}
 // The ending: a hard flash on the drop, then a clean title card on plain black with a few faint stars (the same background as design 7).
-// The artist's name is in crisp, bold, flat lettering with a soft red light behind it that breathes slowly and lifts a little on the beat;
+// The artist's name is in crisp, bold, flat white lettering. It starts plain white, then a soft red light behind it swells and fades slowly;
 // under it a short red rule and the song title in small wide-spaced capitals. Nothing else is on screen.
 // Ending styles are all fonts built into phones and computers, with fall-backs, so nothing has to be downloaded.
 const ENDS=[
- {name:'Clean',nf:'"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif',nw:700,nt:-0.012,max:150,tw:500,tt:0.52,ts:21},
  {name:'Heavy',nf:'system-ui,-apple-system,"Segoe UI",Roboto,sans-serif',nw:900,nt:-0.01,max:140,tw:600,tt:0.5,ts:21},
+ {name:'Clean',nf:'"Helvetica Neue",Helvetica,Arial,"Liberation Sans",sans-serif',nw:700,nt:-0.012,max:150,tw:500,tt:0.52,ts:21},
  {name:'Geometric',nf:'Futura,"Century Gothic","Avenir Next","Trebuchet MS",sans-serif',nw:700,nt:0.02,max:138,tw:500,tt:0.5,ts:21},
  {name:'Condensed',nf:'"DIN Condensed","Avenir Next Condensed","Bahnschrift Condensed","Roboto Condensed","Arial Narrow",Impact,sans-serif',nw:700,nt:0.03,max:190,tw:700,tt:0.42,ts:27}];
 let endStyle=0;
@@ -555,10 +555,14 @@ function neonSprites(text){
  const put=(g,col,blur,times)=>{g.font=font;g.fillStyle=col;g.shadowColor=col;g.shadowBlur=blur;for(let k=0;k<times;k++)chars.forEach((ch,i)=>g.fillText(ch,SW/2+xs[i],SH/2+yb));};
  put(ng,'rgb(232,26,42)',44,2);
  const [far,fg]=mk();put(fg,'rgb(222,20,36)',130,2);
- Object.assign(NEON,{key,font,chars,xs,yb,fs,tw,asc,desc,near,far,w:SW,h:SH});return NEON;
+ const [white,wg]=mk();put(wg,'rgb(255,255,255)',40,2);
+ Object.assign(NEON,{key,font,chars,xs,yb,fs,tw,asc,desc,near,far,white,w:SW,h:SH});return NEON;
 }
-// How strong the red light is at d seconds after the drop: it comes up smoothly, then rises and falls slowly and lifts on the beat.
-function glowK(d,bp){if(d<0.18)return 0;return ease((d-0.18)/0.7)*(0.8+0.15*Math.sin((d-0.6)*TAU/3.4)+0.3*bp);}
+// How red the light behind the name is at d seconds after the drop. It starts at none (the name is plain white), then swells slowly
+// to full red and back to white, about once every four seconds, ending on white as the video ends.
+function glowK(d,bp){if(d<0.9)return 0;const p=0.5-0.5*Math.cos(TAU*(d-0.9)/3.8);return p*(1+0.1*bp);}
+// The soft white light the name has when it is not red: strongest as it appears out of the flash, then faint.
+function whiteK(d,k){if(d<0.12)return 0;return (0.16+0.5*Math.exp(-(d-0.12)/0.7))*(1-0.8*Math.min(1,k));}
 function finale(c){
  const d=simT-dropT,bp=beatPulse(),E=ENDS[endStyle],k=glowK(d,bp),NY=CY-6;
  const fo=Math.max(0,1-d/0.3);if(fo>0)metalEagle(c,fo,0);
@@ -569,7 +573,8 @@ function finale(c){
  // The name settles in from slightly large, then drifts forward very slowly.
  const sc=1.05-0.05*ease(d/1.0)+0.02*Math.min(1,Math.max(0,d-1)/7)+0.006*bp;
  c.save();c.translate(CX,NY);c.scale(sc,sc);
- c.globalCompositeOperation='lighter';c.globalAlpha=Math.min(1,0.5*k);c.drawImage(n.far,-n.w/2,-n.h/2,n.w,n.h);c.globalAlpha=Math.min(1,0.62*k);c.drawImage(n.near,-n.w/2,-n.h/2,n.w,n.h);
+ c.globalCompositeOperation='lighter';c.globalAlpha=Math.min(1,whiteK(d,k));c.drawImage(n.white,-n.w/2,-n.h/2,n.w,n.h);
+ c.globalAlpha=Math.min(1,0.62*k);c.drawImage(n.far,-n.w/2,-n.h/2,n.w,n.h);c.globalAlpha=Math.min(1,0.8*k);c.drawImage(n.near,-n.w/2,-n.h/2,n.w,n.h);
  c.globalCompositeOperation='source-over';c.globalAlpha=ap;c.textAlign='left';c.textBaseline='alphabetic';c.font=n.font;
  {const g=c.createLinearGradient(0,n.yb-n.asc,0,n.yb+n.desc);g.addColorStop(0,'#ffffff');g.addColorStop(1,'#e2e5ea');c.fillStyle=g;n.chars.forEach((ch,i)=>c.fillText(ch,n.xs[i],n.yb));}
  c.restore();
@@ -637,7 +642,7 @@ songOnly.push(mkBtn('Remove song',removeSong));
 sep();
 mkBtn('Restart',restart,'Key R');
 mkBtn('New random layout',newLayout,'Key N');
-const endBtn=mkBtn('Ending: Clean',()=>{endStyle=(endStyle+1)%ENDS.length;endBtn.textContent='Ending: '+ENDS[endStyle].name;if(song)seekClip(Math.max(0,cho.TD-0.6));else skip();},'Key T: change the lettering on the ending. It jumps to the ending so you can see it.');
+const endBtn=mkBtn('Ending: Heavy',()=>{endStyle=(endStyle+1)%ENDS.length;endBtn.textContent='Ending: '+ENDS[endStyle].name;if(song)seekClip(Math.max(0,cho.TD-0.6));else skip();},'Key T: change the lettering on the ending. It jumps to the ending so you can see it.');
 mkBtn('Jump to big opening',bigOpen,'Key B');
 mkBtn('Skip to the end',skip,'Key E');
 const pauseBtn=mkBtn('Pause',togglePause,'Space');
