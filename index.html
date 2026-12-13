@@ -5,7 +5,7 @@
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover">
 <meta name="theme-color" content="#000000">
 <title>Ring video maker</title>
-<meta name="claude:search" content="An animated test page for a vertical music video concept: a glowing white ball bounces inside dense concentric ring levels and breaks through their gaps, with a faint double-headed eagle on a textured black background and a waving flag at the end. Load a song and the run is timed to its hits, with the final streak clearing the last level exactly on the drop. Six colour designs can be switched, compared side by side and viewed fullscreen. Also known as a bouncing ball ring escape visualizer.">
+<meta name="claude:search" content="An animated test page for a vertical music video concept: a glowing white ball bounces inside dense concentric ring levels and breaks through their gaps, with a faint double-headed eagle on a textured black background and the artist's name lighting up as a neon sign at the end. Load a song and the run is timed to its hits, with the final streak clearing the last level exactly on the drop. Six colour designs can be switched, compared side by side and viewed fullscreen. Also known as a bouncing ball ring escape visualizer.">
 <style>
 html,body{margin:0;height:100%;background:#000;color:#eee;font-family:system-ui,-apple-system,"Segoe UI",sans-serif;overflow:hidden}
 #stage{position:fixed;inset:0;display:flex;align-items:center;justify-content:center}
@@ -532,24 +532,47 @@ function flag(c,d,s,am){const SW=3,w=SW*s*0.97;let dx=CX-FW*s*0.97/2;
 // How hard the song is hitting right now (0 to 1), from the detected hits: used to make the flag breathe with the beat after the drop.
 function beatPulse(){if(!song||!song.ons)return 0;if(!song.sMax){let m=0;for(const o of song.ons)m=Math.max(m,o.s);song.sMax=m||1;}
  const now=song.start+simT;let p=0;for(const o of song.ons){if(o.t>now)break;if(o.t>now-0.5&&o.s>0.45*song.sMax)p=Math.max(p,Math.exp(-(now-o.t)*8));}return p;}
-// The ending: a hard flash on the drop, then the flag rising out of the dark with a slow push-in, breathing with the beat,
-// a dark vignette, slow embers, and the title over a thin red rule.
+// The ending: a hard flash on the drop, then the artist's name switches on as a neon sign (a quick flicker, then a slow
+// breathing glow that kicks with the beat), over a dark vignette and slow embers, with the song title under a thin red rule.
+const NEON={};
+function neonSprites(text){
+ if(NEON.text===text)return NEON;
+ const SW=540,SH=300,mk=()=>{const cv=document.createElement('canvas');cv.width=SW*2;cv.height=SH*2;const g=cv.getContext('2d');g.setTransform(2,0,0,2,0,0);g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';return [cv,g];};
+ const [m,mg]=mk();let fs=132;mg.font='900 132px system-ui,-apple-system,"Segoe UI",sans-serif';const w=mg.measureText(text).width||1;if(w>440)fs=132*440/w;
+ const font='900 '+fs+'px system-ui,-apple-system,"Segoe UI",sans-serif',x=SW/2,y=SH/2;
+ const draw=(g,fill,stroke,lw,sh,blur,times)=>{g.font=font;g.shadowColor=sh||'rgba(0,0,0,0)';g.shadowBlur=blur||0;for(let i=0;i<(times||1);i++){if(fill){g.fillStyle=fill;g.fillText(text,x,y);}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw;g.strokeText(text,x,y);}}};
+ const [off,og]=mk();draw(og,'rgb(50,8,14)',null,0,'rgba(120,16,30,0.9)',5);                                   // the sign switched off
+ const [far,fg]=mk();draw(fg,'rgb(255,24,44)',null,0,'rgba(255,18,40,1)',110,2);                      // wide red halo
+ const [near,ng]=mk();draw(ng,'rgb(255,54,74)',null,0,'rgba(255,40,62,1)',30,2);                      // tight glow
+ const [lit,lg]=mk();{const gr=lg.createLinearGradient(0,y-fs*0.42,0,y+fs*0.42);gr.addColorStop(0,'rgb(255,250,250)');gr.addColorStop(1,'rgb(255,206,212)');draw(lg,'rgb(255,70,92)',null,0,'rgba(255,60,80,1)',9,2);draw(lg,gr,null,0,'rgba(255,255,255,0.35)',3);}
+ NEON.text=text;NEON.off=off;NEON.far=far;NEON.near=near;NEON.lit=lit;NEON.w=SW;NEON.h=SH;return NEON;
+}
+// How bright the sign is at d seconds after the drop: off during the flash, a flicker as it catches, then steady with a slow rise and fall.
+function neonK(d,bp){
+ if(d<0.2)return 0;if(d<0.28)return 1;if(d<0.38)return 0.1;if(d<0.45)return 0.95;if(d<0.52)return 0.28;
+ let k=0.86+0.12*Math.sin((d-0.5)*TAU/2.8)+0.24*bp;
+ const h=Math.sin(Math.floor(d*15)*91.7)*43758.5453;if(d>2&&h-Math.floor(h)<0.03)k*=0.72;      // a rare, small dip
+ const a=Math.min(1,(d-0.52)/0.45);return 0.55+(k-0.55)*a;
+}
 function finale(c){
- const d=simT-dropT,bp=beatPulse();
- const fo=Math.max(0,1-d/0.6);if(fo>0)metalEagle(c,fo,0);
- const rv=ease(d/1.1),cr=20+(350-20)*rv,push=1+0.045*Math.min(1,d/8)+0.014*bp;
- {const g=c.createRadialGradient(CX,CY,30,CX,CY,330);g.addColorStop(0,'rgba(228,30,32,'+(0.2*rv+0.14*bp)+')');g.addColorStop(1,'rgba(228,30,32,0)');c.fillStyle=g;c.fillRect(-20,-20,W+40,H+40);}
- c.save();c.beginPath();c.arc(CX,CY,cr,0,TAU);c.clip();flag(c,simT*0.62,(0.8+0.2*rv)*push,0.25+0.6*rv);c.restore();
- {const va=Math.min(1,d/1.2),g=c.createRadialGradient(CX,CY+30,170,CX,CY+30,640);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(0.55,'rgba(0,0,0,'+(0.5*va)+')');g.addColorStop(1,'rgba(0,0,0,'+(0.92*va)+')');c.fillStyle=g;c.fillRect(-20,-20,W+40,H+40);}
+ const d=simT-dropT,bp=beatPulse(),k=neonK(d,bp),NY=CY-6;
+ const fo=Math.max(0,1-d/0.3);if(fo>0)metalEagle(c,fo,0);
+ {const g=c.createRadialGradient(CX,NY,20,CX,NY,340);g.addColorStop(0,'rgba(228,30,32,'+Math.min(0.5,0.2*k+0.1*bp)+')');g.addColorStop(1,'rgba(228,30,32,0)');c.fillStyle=g;c.fillRect(-20,-20,W+40,H+40);}
+ {const va=Math.min(1,d/1.2),g=c.createRadialGradient(CX,NY+20,170,CX,NY+20,640);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(0.55,'rgba(0,0,0,'+(0.45*va)+')');g.addColorStop(1,'rgba(0,0,0,'+(0.92*va)+')');c.fillStyle=g;c.fillRect(-20,-20,W+40,H+40);}
  fx(c);
  drawConf(c);
+ {const n=neonSprites((song?song.artist:'ARTIST NAME')||' '),sc=1+0.035*Math.min(1,d/8)+0.012*bp,w=n.w*sc,h=n.h*sc,x=CX-w/2,y=NY-h/2,on=Math.min(1,k);
+  c.save();c.globalAlpha=Math.min(1,d/0.2);c.drawImage(n.off,x,y,w,h);
+  c.globalCompositeOperation='lighter';c.globalAlpha=Math.min(1,0.72*k);c.drawImage(n.far,x,y,w,h);c.globalAlpha=Math.min(1,0.85*k);c.drawImage(n.near,x,y,w,h);
+  c.globalCompositeOperation='source-over';c.globalAlpha=on;c.drawImage(n.lit,x,y,w,h);
+  if(k>1){c.globalCompositeOperation='lighter';c.globalAlpha=Math.min(0.5,(k-1)*1.6);c.drawImage(n.lit,x,y,w,h);}
+  c.restore();}
  const ta=ease(Math.min(1,Math.max(0,(d-0.9)/0.9))),ty=(1-ta)*10;
  c.textAlign='center';c.textBaseline='middle';
+ {const lw=70*ease(Math.min(1,Math.max(0,(d-1.0)/0.9)));c.fillStyle='rgba(228,30,32,'+ta+')';c.fillRect(CX-lw,NY+92,lw*2,1.5);}
  try{c.letterSpacing='8px';}catch(e){}
- const ttl=song?song.title:'YOUR SONG TITLE';let tfs=33;c.font='500 33px system-ui,sans-serif';const tw=c.measureText(ttl).width;if(tw>470)tfs=33*470/tw;
- c.fillStyle='rgba(255,255,255,'+ta+')';c.font='500 '+tfs+'px system-ui,sans-serif';c.fillText(ttl,CX+4,726+ty);
- {const lw=64*ease(Math.min(1,Math.max(0,(d-1.2)/0.9)));c.fillStyle='rgba(228,30,32,'+ta+')';c.fillRect(CX-lw,752,lw*2,1.5);}
- c.fillStyle='rgba(214,170,176,'+ta+')';c.font='400 19px system-ui,sans-serif';c.fillText(song?song.artist:'ARTIST NAME',CX+4,779-ty*0.5);
+ const ttl=song?song.title:'YOUR SONG TITLE';let tfs=30;c.font='500 30px system-ui,sans-serif';const tw=c.measureText(ttl).width;if(tw>460)tfs=30*460/tw;
+ c.save();c.shadowColor='rgba(255,40,60,'+(0.55*ta)+')';c.shadowBlur=14;c.fillStyle='rgba(255,255,255,'+ta+')';c.font='500 '+tfs+'px system-ui,sans-serif';c.fillText(ttl,CX+4,NY+126+ty);c.restore();
  try{c.letterSpacing='0px';}catch(e){}
  if(whiteF>0.01){c.fillStyle='rgba(255,255,255,'+(0.8*whiteF)+')';c.fillRect(-20,-20,W+40,H+40);}
 }
@@ -564,8 +587,9 @@ const PHONE=/[?&]phone=1/.test(location.search)||(window.matchMedia&&matchMedia(
 let uiOpen=true;if(PHONE)document.body.classList.add('phone','ui');
 function setUi(v){uiOpen=v;wake();}
 const ov=document.getElementById('ov'),ovt=document.getElementById('ovt'),ovb=document.getElementById('ovb'),ovs=document.getElementById('ovs'),ovc=document.getElementById('ovc');
-// Full-screen card used on phones while a video is being made ('prog'), when it is ready ('done'), or for a message ('msg').
-function ovSet(mode,text,frac){if(!PHONE)return;ov.classList.toggle('show',!!mode);if(!mode)return;ovt.textContent=text;ovb.style.display=mode==='prog'?'':'none';if(mode==='prog')ovb.firstChild.style.width=Math.round((frac||0)*100)+'%';ovs.style.display=mode==='done'?'':'none';ovc.textContent=mode==='prog'?'Cancel':'Close';}
+// Full-screen card: on every device while a video is being made ('prog', which also blocks clicks that would change the run halfway through);
+// on phones also when it is ready ('done') or for a message ('msg').
+function ovSet(mode,text,frac){if(!PHONE&&mode!=='prog')mode=null;ov.classList.toggle('show',!!mode);if(!mode)return;ovt.textContent=text;ovb.style.display=mode==='prog'?'':'none';if(mode==='prog')ovb.firstChild.style.width=Math.round((frac||0)*100)+'%';ovs.style.display=mode==='done'?'':'none';ovc.textContent=mode==='prog'?'Cancel':'Close';}
 ovc.addEventListener('click',()=>{if(exporting)expCancel=true;else ovSet(null);});
 function setDesign(i){cur=i;compare=false;sync();}
 function sync(){document.body.classList.toggle('cmp',compare);dbtn.forEach((b,i)=>b.classList.toggle('on',!compare&&i===cur));cmpBtn.classList.toggle('on',compare);
@@ -796,7 +820,7 @@ async function exportVideo(){
    // toDataURL encodes straight away; toBlob waits for the browser to be idle, which is very slow in a background tab.
    const du=main.toDataURL('image/jpeg',0.97),bin=atob(du.slice(du.indexOf(',')+1)),blob=new Uint8Array(bin.length);for(let i=0;i<bin.length;i++)blob[i]=bin.charCodeAt(i);
    await post('export/frame',blob);st.f=f+1;
-   if(f%15===0)show('Exporting video: '+Math.round(f/F*100)+'%. Press Esc to cancel.');
+   if(f%15===0){show('Exporting video: '+Math.round(f/F*100)+'%. Press Esc to cancel.');ovSet('prog','Making your video: '+Math.round(f/F*100)+'%. Keep this page open.',f/F);}
   }
   show('Exporting sound\u2026');
   const sr=song.buf.sampleRate,oc=new OfflineAudioContext(song.buf.numberOfChannels,Math.ceil(dur*sr),sr),src=oc.createBufferSource(),fl=oc.createBiquadFilter(),fl2=oc.createBiquadFilter(),g=oc.createGain();
@@ -806,8 +830,8 @@ async function exportVideo(){
   await post('export/audio',wavBlob(await oc.startRendering()));
   show('Finishing the file\u2026');
   const res=await post('export/finish?name='+encodeURIComponent(((song.artist?song.artist+' - ':'')+song.title)||song.name));
-  st.done=true;st.file=res.file;exporting=false;seekClip(0);say('Saved '+res.file);
- }catch(e){st.error=String(e.message||e);try{await fetch('export/cancel',{method:'POST'});}catch(x){}exporting=false;seekClip(0);say(st.error==='cancelled'?'Export cancelled.':'Export failed: '+st.error);}
+  st.done=true;st.file=res.file;exporting=false;ovSet(null);seekClip(0);say('Saved '+res.file);
+ }catch(e){st.error=String(e.message||e);try{await fetch('export/cancel',{method:'POST'});}catch(x){}exporting=false;ovSet(null);seekClip(0);say(st.error==='cancelled'?'Export cancelled.':'Export failed: '+st.error);}
 }
 
 // Sections strip: the part of the song used for the video, zoomed in. Red blocks have sound (the ball breaks through); the rest is muted (the ball is stuck).
