@@ -146,8 +146,8 @@ function eagleSprites(){if(EGS)return EGS;
  EGS={base,hot};return EGS;}
 // Draw the background eagle: al = how visible it is (0 to 1), heat = how warm it is from the streak (0 to 1).
 function metalEagle(c,al,heat){const e=eagleSprites();
- if(heat>0.01){const g=c.createRadialGradient(CX,CY,40,CX,CY,520);g.addColorStop(0,'rgba(255,40,50,'+(0.035*heat*al)+')');g.addColorStop(1,'rgba(255,40,50,0)');c.fillStyle=g;c.fillRect(-20,-20,W+40,H+40);}
- c.globalAlpha=al*0.3;c.drawImage(e.base,0,0,W,H);if(heat>0.01){c.globalAlpha=al*heat*0.2;c.drawImage(e.hot,0,0,W,H);}c.globalAlpha=1;}
+ if(heat>0.01){const g=c.createRadialGradient(CX,CY,40,CX,CY,520);g.addColorStop(0,'rgba(255,40,50,'+(0.0175*heat*al)+')');g.addColorStop(1,'rgba(255,40,50,0)');c.fillStyle=g;c.fillRect(-20,-20,W+40,H+40);}
+ c.globalAlpha=al*0.15;c.drawImage(e.base,0,0,W,H);if(heat>0.01){c.globalAlpha=al*heat*0.1;c.drawImage(e.hot,0,0,W,H);}c.globalAlpha=1;}
 
 const ease=u=>u<0?0:u>1?1:u*u*(3-2*u),rnd=Math.random;
 
