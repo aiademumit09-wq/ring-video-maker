@@ -532,20 +532,34 @@ function flag(c,d,s,am){const SW=3,w=SW*s*0.97;let dx=CX-FW*s*0.97/2;
 // How hard the song is hitting right now (0 to 1), from the detected hits: used to make the flag breathe with the beat after the drop.
 function beatPulse(){if(!song||!song.ons)return 0;if(!song.sMax){let m=0;for(const o of song.ons)m=Math.max(m,o.s);song.sMax=m||1;}
  const now=song.start+simT;let p=0;for(const o of song.ons){if(o.t>now)break;if(o.t>now-0.5&&o.s>0.45*song.sMax)p=Math.max(p,Math.exp(-(now-o.t)*8));}return p;}
-// The ending: a hard flash on the drop, then the artist's name switches on as a neon sign (a quick flicker, then a slow
-// breathing glow that kicks with the beat), over a dark vignette and slow embers, with the song title under a thin red rule.
+// The ending: a hard flash on the drop, then the artist's name in polished silver lettering with a red neon sign glowing behind it
+// (a quick flicker as the neon catches, then a slow breathing glow that kicks with the beat, and a sheen that sweeps across the metal),
+// over a dark vignette and slow embers, with the song title in chart-style capitals under a thin red rule.
 const NEON={};
 function neonSprites(text){
  if(NEON.text===text)return NEON;
  const SW=540,SH=300,mk=()=>{const cv=document.createElement('canvas');cv.width=SW*2;cv.height=SH*2;const g=cv.getContext('2d');g.setTransform(2,0,0,2,0,0);g.textAlign='center';g.textBaseline='middle';g.lineJoin='round';return [cv,g];};
- const [m,mg]=mk();let fs=132;mg.font='900 132px system-ui,-apple-system,"Segoe UI",sans-serif';const w=mg.measureText(text).width||1;if(w>440)fs=132*440/w;
- const font='900 '+fs+'px system-ui,-apple-system,"Segoe UI",sans-serif',x=SW/2,y=SH/2;
- const draw=(g,fill,stroke,lw,sh,blur,times)=>{g.font=font;g.shadowColor=sh||'rgba(0,0,0,0)';g.shadowBlur=blur||0;for(let i=0;i<(times||1);i++){if(fill){g.fillStyle=fill;g.fillText(text,x,y);}if(stroke){g.strokeStyle=stroke;g.lineWidth=lw;g.strokeText(text,x,y);}}};
- const [off,og]=mk();draw(og,'rgb(50,8,14)',null,0,'rgba(120,16,30,0.9)',5);                                   // the sign switched off
- const [far,fg]=mk();draw(fg,'rgb(255,24,44)',null,0,'rgba(255,18,40,1)',110,2);                      // wide red halo
- const [near,ng]=mk();draw(ng,'rgb(255,54,74)',null,0,'rgba(255,40,62,1)',30,2);                      // tight glow
- const [lit,lg]=mk();{const gr=lg.createLinearGradient(0,y-fs*0.42,0,y+fs*0.42);gr.addColorStop(0,'rgb(255,250,250)');gr.addColorStop(1,'rgb(255,206,212)');draw(lg,'rgb(255,70,92)',null,0,'rgba(255,60,80,1)',9,2);draw(lg,gr,null,0,'rgba(255,255,255,0.35)',3);}
- NEON.text=text;NEON.off=off;NEON.far=far;NEON.near=near;NEON.lit=lit;NEON.w=SW;NEON.h=SH;return NEON;
+ const [mask,mg]=mk();let fs=128;mg.font='900 128px system-ui,-apple-system,"Segoe UI",sans-serif';const w=mg.measureText(text).width||1;if(w>430)fs=128*430/w;
+ const font='900 '+fs+'px system-ui,-apple-system,"Segoe UI",sans-serif',x=SW/2,y=SH/2,top=y-fs*0.39,bot=y+fs*0.37;
+ const txt=(g,fill,sh,blur,times)=>{g.font=font;g.shadowColor=sh||'rgba(0,0,0,0)';g.shadowBlur=blur||0;g.fillStyle=fill;for(let i=0;i<(times||1);i++)g.fillText(text,x,y);g.shadowBlur=0;g.shadowColor='rgba(0,0,0,0)';};
+ txt(mg,'#fff');
+ // Paint something only where the letters are.
+ const inMask=paint=>{const [cv,g]=mk();g.drawImage(mask,0,0,SW,SH);g.globalCompositeOperation='source-in';paint(g);return cv;};
+ // A thin edge on one side of every letter: the letters minus a shifted copy of themselves.
+ const rim=(dx,dy,col)=>{const [cv,g]=mk();g.drawImage(mask,0,0,SW,SH);g.globalCompositeOperation='destination-out';g.drawImage(mask,dx,dy,SW,SH);g.globalCompositeOperation='source-in';g.fillStyle=col;g.fillRect(0,0,SW,SH);return cv;};
+ // Red neon tube behind the letters: a thick glowing outline (its inner part is hidden by the metal in front) and two halos.
+ const [tube,tg]=mk();tg.font=font;tg.shadowColor='rgba(255,24,46,1)';tg.shadowBlur=26;tg.strokeStyle='rgb(255,36,58)';tg.lineWidth=8;tg.strokeText(text,x,y);tg.strokeText(text,x,y);tg.shadowBlur=8;tg.strokeStyle='rgb(255,150,162)';tg.lineWidth=3.2;tg.strokeText(text,x,y);
+ const [far,fg]=mk();txt(fg,'rgb(255,24,44)','rgba(255,18,40,1)',120,2);
+ const [near,ng]=mk();txt(ng,'rgb(255,54,74)','rgba(255,40,62,1)',34,2);
+ // The metal: a chrome gradient with a dark horizon line, a bright top-left edge and a dark bottom-right edge, and a soft shadow underneath.
+ const metal=inMask(g=>{const gr=g.createLinearGradient(0,top,0,bot);gr.addColorStop(0,'#ffffff');gr.addColorStop(0.16,'#dfe3e9');gr.addColorStop(0.44,'#a2a9b5');gr.addColorStop(0.5,'#59606c');gr.addColorStop(0.545,'#c3c9d2');gr.addColorStop(0.76,'#f1f3f6');gr.addColorStop(1,'#878e9b');g.fillStyle=gr;g.fillRect(0,0,SW,SH);});
+ const [silver,sg]=mk();sg.shadowColor='rgba(0,0,0,0.75)';sg.shadowBlur=14;sg.shadowOffsetY=7;sg.drawImage(metal,0,0,SW,SH);sg.shadowColor='rgba(0,0,0,0)';sg.shadowBlur=0;sg.shadowOffsetY=0;
+ sg.drawImage(rim(1.1,1.4,'rgba(255,255,255,0.95)'),0,0,SW,SH);sg.drawImage(rim(-1.1,-1.4,'rgba(24,27,34,0.8)'),0,0,SW,SH);
+ const dark=inMask(g=>{g.fillStyle='rgb(22,24,30)';g.fillRect(0,0,SW,SH);});
+ // Red light from the neon catching the lower half of the metal.
+ const tint=inMask(g=>{const gr=g.createLinearGradient(0,top,0,bot);gr.addColorStop(0,'rgba(255,40,60,0)');gr.addColorStop(0.5,'rgba(255,40,60,0.05)');gr.addColorStop(1,'rgba(255,34,56,0.6)');g.fillStyle=gr;g.fillRect(0,0,SW,SH);});
+ const [scratch,xg]=mk();
+ Object.assign(NEON,{text,mask,tube,far,near,silver,dark,tint,scratch,xg,w:SW,h:SH});return NEON;
 }
 // How bright the sign is at d seconds after the drop: off during the flash, a flicker as it catches, then steady with a slow rise and fall.
 function neonK(d,bp){
@@ -561,19 +575,28 @@ function finale(c){
  {const va=Math.min(1,d/1.2),g=c.createRadialGradient(CX,NY+20,170,CX,NY+20,640);g.addColorStop(0,'rgba(0,0,0,0)');g.addColorStop(0.55,'rgba(0,0,0,'+(0.45*va)+')');g.addColorStop(1,'rgba(0,0,0,'+(0.92*va)+')');c.fillStyle=g;c.fillRect(-20,-20,W+40,H+40);}
  fx(c);
  drawConf(c);
- {const n=neonSprites((song?song.artist:'ARTIST NAME')||' '),sc=1+0.035*Math.min(1,d/8)+0.012*bp,w=n.w*sc,h=n.h*sc,x=CX-w/2,y=NY-h/2,on=Math.min(1,k);
-  c.save();c.globalAlpha=Math.min(1,d/0.2);c.drawImage(n.off,x,y,w,h);
-  c.globalCompositeOperation='lighter';c.globalAlpha=Math.min(1,0.72*k);c.drawImage(n.far,x,y,w,h);c.globalAlpha=Math.min(1,0.85*k);c.drawImage(n.near,x,y,w,h);
-  c.globalCompositeOperation='source-over';c.globalAlpha=on;c.drawImage(n.lit,x,y,w,h);
-  if(k>1){c.globalCompositeOperation='lighter';c.globalAlpha=Math.min(0.5,(k-1)*1.6);c.drawImage(n.lit,x,y,w,h);}
+ {const n=neonSprites((song?song.artist:'ARTIST NAME')||' '),sc=1+0.035*Math.min(1,d/8)+0.012*bp,w=n.w*sc,h=n.h*sc,x=CX-w/2,y=NY-h/2,on=Math.min(1,k),ap=Math.min(1,d/0.2);
+  c.save();
+  c.globalCompositeOperation='lighter';c.globalAlpha=Math.min(1,0.7*k);c.drawImage(n.far,x,y,w,h);c.globalAlpha=Math.min(1,0.8*k);c.drawImage(n.near,x,y,w,h);c.globalAlpha=on;c.drawImage(n.tube,x,y,w,h);
+  // The metal is lit by the neon: nearly dark while the neon is off, full silver when it is on.
+  c.globalCompositeOperation='source-over';c.globalAlpha=ap;c.drawImage(n.dark,x,y,w,h);c.globalAlpha=ap*(0.22+0.78*on);c.drawImage(n.silver,x,y,w,h);
+  c.globalCompositeOperation='lighter';c.globalAlpha=Math.min(0.9,0.5*k);c.drawImage(n.tint,x,y,w,h);
+  // A band of light sweeping across the metal: once as it switches on, then every few seconds.
+  const sp=d<1?-1:((d-1)%4.6)/0.95;
+  if(sp>=0&&sp<=1){const g=n.xg,bx=-120+(n.w+240)*sp;g.globalCompositeOperation='source-over';g.clearRect(0,0,n.w,n.h);g.drawImage(n.mask,0,0,n.w,n.h);g.globalCompositeOperation='source-in';
+   const gr=g.createLinearGradient(bx-70,0,bx+70,46);gr.addColorStop(0,'rgba(255,255,255,0)');gr.addColorStop(0.5,'rgba(255,255,255,0.95)');gr.addColorStop(1,'rgba(255,255,255,0)');g.fillStyle=gr;g.fillRect(0,0,n.w,n.h);
+   c.globalAlpha=0.75*on*Math.sin(PI*sp);c.drawImage(n.scratch,x,y,w,h);}
   c.restore();}
  const ta=ease(Math.min(1,Math.max(0,(d-0.9)/0.9))),ty=(1-ta)*10;
- c.textAlign='center';c.textBaseline='middle';
- {const lw=70*ease(Math.min(1,Math.max(0,(d-1.0)/0.9)));c.fillStyle='rgba(228,30,32,'+ta+')';c.fillRect(CX-lw,NY+92,lw*2,1.5);}
- try{c.letterSpacing='8px';}catch(e){}
- const ttl=song?song.title:'YOUR SONG TITLE';let tfs=30;c.font='500 30px system-ui,sans-serif';const tw=c.measureText(ttl).width;if(tw>460)tfs=30*460/tw;
- c.save();c.shadowColor='rgba(255,40,60,'+(0.55*ta)+')';c.shadowBlur=14;c.fillStyle='rgba(255,255,255,'+ta+')';c.font='500 '+tfs+'px system-ui,sans-serif';c.fillText(ttl,CX+4,NY+126+ty);c.restore();
- try{c.letterSpacing='0px';}catch(e){}
+ {const lw=96*ease(Math.min(1,Math.max(0,(d-1.0)/0.9))),g=c.createLinearGradient(CX-lw,0,CX+lw,0);g.addColorStop(0,'rgba(228,30,32,0)');g.addColorStop(0.5,'rgba(240,40,52,'+ta+')');g.addColorStop(1,'rgba(228,30,32,0)');c.fillStyle=g;c.fillRect(CX-lw,NY+88,lw*2,1.5);}
+ // Song title: heavy condensed capitals with wide spacing, in a soft silver.
+ {const ttl=((song?song.title:'YOUR SONG TITLE')||'').toUpperCase(),fam='"DIN Condensed","Avenir Next Condensed","Bahnschrift Condensed","Roboto Condensed","Arial Narrow",Impact,system-ui,sans-serif';
+  c.save();c.textAlign='left';c.textBaseline='alphabetic';let fz=44,spc=11;
+  const meas=()=>{c.font='700 '+fz+'px '+fam;let t=0;const ws=[];for(const ch of ttl){const m=c.measureText(ch).width;ws.push(m);t+=m;}return [ws,t+spc*Math.max(0,ws.length-1)];};
+  let [ws,tw]=meas();if(tw>440){const f=440/tw;fz*=f;spc*=f;[ws,tw]=meas();}
+  const by=NY+142+ty,gr=c.createLinearGradient(0,by-fz*0.72,0,by);gr.addColorStop(0,'rgba(255,255,255,'+ta+')');gr.addColorStop(1,'rgba(176,182,194,'+ta+')');
+  c.shadowColor='rgba(255,36,56,'+(0.5*ta)+')';c.shadowBlur=16;c.fillStyle=gr;let px=CX-tw/2,i=0;for(const ch of ttl){c.fillText(ch,px,by);px+=ws[i++]+spc;}
+  c.restore();}
  if(whiteF>0.01){c.fillStyle='rgba(255,255,255,'+(0.8*whiteF)+')';c.fillRect(-20,-20,W+40,H+40);}
 }
 function render(c,th,sc){c.setTransform(sc,0,0,sc,0,0);if(th.bg==='space'){c.drawImage(texSpace,0,0,W,H);stars(c);}else c.drawImage(tex,0,0,W,H);c.translate(shx,shy);if(dropT<0)build(c,th,sc);else finale(c);}
